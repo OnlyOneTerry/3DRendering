@@ -1,0 +1,75 @@
+// Microsoft Visual C++ 生成的资源脚本。
+//
+
+#include "common/resource.h"
+
+BALL_VS                   VS_FILE             "../shaders/ball.vs"
+BEZIER_VS                 VS_FILE             "../shaders/bezier.vs"
+CIRCLE_VS                 VS_FILE             "../shaders/circle.vs"
+COORDINATE_VS             VS_FILE             "../shaders/coordinate.vs"
+CUBE_VS                   VS_FILE             "../shaders/cube.vs"
+CUBE_TEXTRUE_VS           VS_FILE             "../shaders/cubeTexture.vs"
+FRAME_RECTANGLE_VS        VS_FILE             "../shaders/frame_rectangle.vs"
+LINE_VS                   VS_FILE             "../shaders/line.vs"
+PICKING_VS                VS_FILE             "../shaders/picking.vs"
+PLANE_VS                  VS_FILE             "../shaders/plane.vs"
+PLANE_TEXTRUE_VS          VS_FILE             "../shaders/planeTexture.vs"
+POINT_VS                  VS_FILE             "../shaders/point.vs"
+STL_VS                    VS_FILE             "../shaders/stl.vs"
+TEXTRUE_VS                VS_FILE             "../shaders/texture.vs"
+TRIANGLE_VS               VS_FILE             "../shaders/triangle.vs"
+TRIANGLE_NORMAL_VS        VS_FILE             "../shaders/triangle_normal.vs"
+TEXT_VS                   VS_FILE             "../shaders/text.vs"
+NORMAL_VS                 VS_FILE             "../shaders/normal.vs"
+RING_VS                   VS_FILE             "../shaders/ring.vs"
+SECTOR_VS                 VS_FILE             "../shaders/sector.vs"
+CONE_VS                   VS_FILE             "../shaders/cone.vs"
+CYLINDER_VS               VS_FILE             "../shaders/cylinder.vs"
+DEPTH_VS                  VS_FILE             "../shaders/depth.vs"
+XRAY_VS                   VS_FILE             "../shaders/xray.vs"
+GLASS_VS                  VS_FILE             "../shaders/glass.vs"
+
+
+BALL_FS                   FS_FILE             "../shaders/ball.fs"
+BEZIER_FS                 FS_FILE             "../shaders/bezier.fs"
+CIRCLE_FS                 FS_FILE             "../shaders/circle.fs"
+COORDINATE_FS             FS_FILE             "../shaders/coordinate.fs"
+CUBE_FS                   FS_FILE             "../shaders/cube.fs"
+CUBE_TEXTRUE_FS           FS_FILE             "../shaders/cubeTexture.fs"
+FRAME_RECTANGLE_FS        FS_FILE             "../shaders/frame_rectangle.fs"
+LINE_FS                   FS_FILE              "../shaders/line.fs"
+PICKING_FS                FS_FILE             "../shaders/picking.fs"
+PLANE_FS                  FS_FILE             "../shaders/plane.fs"
+PLANE_TEXTRUE_FS          FS_FILE             "../shaders/planeTexture.fs"
+POINT_FS                  FS_FILE             "../shaders/point.fs"
+STL_FS                    FS_FILE             "../shaders/stl.fs"
+TEXTRUE_FS                FS_FILE             "../shaders/texture.fs"
+TRIANGLE_FS               FS_FILE             "../shaders/triangle.fs"
+TRIANGLE_NORMAL_FS        FS_FILE             "../shaders/triangle_normal.fs"
+TRIANGLE_NORMAL_GS        GS_FILE             "../shaders/triangle_normal.gs"
+TEXT_FS                   FS_FILE             "../shaders/text.fs"
+NORMAL_FS                 FS_FILE             "../shaders/normal.fs"
+RING_FS                   FS_FILE             "../shaders/ring.fs"
+SECTOR_FS                 FS_FILE             "../shaders/sector.fs"
+CONE_FS                   FS_FILE             "../shaders/cone.fs"
+CYLINDER_FS               FS_FILE             "../shaders/cylinder.fs"
+DEPTH_FS                  FS_FILE             "../shaders/depth.fs"
+XRAY_FS                   FS_FILE             "../shaders/xray.fs"
+GLASS_FS                  FS_FILE             "../shaders/glass.fs"
+
+R_3DPLUGIN_CONF           CONF_FILE             "conf/3dplugin.conf"
+
+
+ARROW_STL                 STL_FILE              "stls/arrow.STL"
+
+
+MARBLE_PNG                TEXTURES_FILE         "textures/marble.png"
+PLANE_PNG                 TEXTURES_FILE         "textures/plane.png"
+
+ANTONIO_BOLD_TTF          FONT_FILE             "fonts/Antonio-Bold.ttf"
+ANTONIO_LIGHT_TTF         FONT_FILE             "fonts/Antonio-Light.ttf"
+ANTONIO_REGULAR_TTF       FONT_FILE             "fonts/Antonio-Regular.ttf"
+OCRAEXT_TTF               FONT_FILE             "fonts/OCRAEXT.ttf"
+SIMSUN_TTC                FONT_FILE             "fonts/simsun.ttc"
+
+
