@@ -52,6 +52,10 @@ project(rp_3d_plugin)
 
 find_package(glm REQUIRED)
 find_package(glfw3 REQUIRED)
+find_package(Eigen3 CONFIG REQUIRED)
+find_package(fcl CONFIG REQUIRED)
+find_package(orocos_kdl CONFIG REQUIRED)
+find_package(ompl CONFIG REQUIRED)
 #find_package(assimp REQUIRED)
 if(OS_WIN)
 find_package(tinyxml REQUIRED)
@@ -122,13 +126,22 @@ target_link_directories(${PROJECT_NAME} PUBLIC
   lib
   ${rp_EXTRA_LIB_DIRS}
 )
-target_link_libraries(${PROJECT_NAME} 
+target_link_libraries(${PROJECT_NAME} PUBLIC
   ${rp_EXTRA_LIB_NAME}
   ${TINGY_XML_LIB}
   ${LOG4CPP_LIB}
   ${FREETYPE_LIB}
   glfw
 )
+
+# Robotics dependencies are internal to the plugin.
+set(ROBOTICS_LIBRARIES
+  Eigen3::Eigen
+  fcl
+  orocos-kdl
+  ompl::ompl
+)
+target_link_libraries(${PROJECT_NAME} PRIVATE ${ROBOTICS_LIBRARIES})
 
 add_executable(${PROJECT_NAME}_demo
   src/3d_plugin_demo.cpp
@@ -152,4 +165,8 @@ if(BUILD_TESTING)
   )
   target_link_libraries(urdf_baseline_tests PRIVATE glm::glm ${TINGY_XML_LIB})
   add_test(NAME urdf_baseline COMMAND urdf_baseline_tests)
+
+  add_executable(robotics_dependencies_tests tests/robotics_dependencies_tests.cpp)
+  target_link_libraries(robotics_dependencies_tests PRIVATE ${ROBOTICS_LIBRARIES})
+  add_test(NAME robotics_dependencies COMMAND robotics_dependencies_tests)
 endif()
