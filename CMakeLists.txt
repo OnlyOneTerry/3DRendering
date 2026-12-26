@@ -98,6 +98,7 @@ FILE(GLOB GLOB_SRCS
 
 set(SRC_FILES
   src/glad.c
+  src/engine/RenderRuntime.cpp
 #  src/main.cpp
   src/stb_image.cpp
   src/resource.cpp
@@ -172,4 +173,9 @@ if(BUILD_TESTING)
 
   add_executable(color_batch_tests tests/color_batch_tests.cpp)
   add_test(NAME color_batch COMMAND color_batch_tests)
+
+  find_package(Threads REQUIRED)
+  add_executable(render_command_queue_tests tests/render_command_queue_tests.cpp)
+  target_link_libraries(render_command_queue_tests PRIVATE Threads::Threads)
+  add_test(NAME render_command_queue COMMAND render_command_queue_tests)
 endif()

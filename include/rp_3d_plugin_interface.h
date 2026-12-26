@@ -907,6 +907,9 @@ int rpEngineObjectScale(OBJ_ID obj_id, const Rp3dVec3f* axis_scale);
 RP_3D_PLUGIN_INTERFACE_API_C
 int rpEngineGetSelectedObjeId(OBJ_ID* selected_array, int* selected_len);
 
+RP_3D_PLUGIN_INTERFACE_API_C
+int rpEngineGetSelectedObjId(OBJ_ID* selected_array, int* selected_len);
+
 /*
  * @brief 设置相机位置
  * @param position 相机位置点数组 包含x,y,z

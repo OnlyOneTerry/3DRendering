@@ -89,7 +89,6 @@ PainterScene::~PainterScene()
     delete painter_viewer_;
     painter_viewer_ = nullptr;
   }
-  glfwTerminate();
 }
 
 void PainterScene::initScene()
@@ -253,10 +252,9 @@ void PainterScene::configureShaders()
   if (render_manager_)render_manager_->setRenderGlassShader(glass_shader);
 }
 
-void PainterScene::run()
+void PainterScene::run(const std::function<void()>& command_pump,
+                       const std::function<void()>& on_stopping)
 {
-  std::shared_ptr<MyMessage> fun_msg;
-
   if (!window_ptr_)
   {
     return;
@@ -267,6 +265,7 @@ void PainterScene::run()
   //渲染循环
   while (!glfwWindowShouldClose(window_ptr_))
   {
+    if (command_pump) command_pump();
     if (exit_)
     {
       glfwSetWindowShouldClose(window_ptr_, true);
@@ -275,39 +274,6 @@ void PainterScene::run()
     int speed = 1000 / draw_frame_rate_;
 
     std::this_thread::sleep_for(std::chrono::milliseconds(speed));
-
-    if (g_fun_mq_.size() > 0)
-    {
-
-      std::unique_lock<std::mutex> lck(g_fun_mq_.mtx_);
-
-      while (!g_fun_mq_.queue_.size())
-      {
-        g_fun_mq_.cv_.wait(lck);
-      }
-
-      while (g_fun_mq_.queue_.size())
-      {
-        fun_msg = g_fun_mq_.queue_.front();
-        if (fun_msg->item_)
-        {
-          if (fun_msg->item_->getType() == display_utils::ITEM_TEXT)
-          {
-            GraphicItemText* item_text = dynamic_cast<GraphicItemText*>(fun_msg->item_);
-            item_text->loadFacesByASCII();
-            item_text->loadFacesByUnicode();
-          }
-          fun_msg->item_->initVAOVBO();
-        }
-        if (fun_msg->fun_)
-        {
-          fun_msg->fun_();
-        }
-        g_fun_mq_.queue_.pop();
-      }
-
-      g_fun_mq_.produce_.notify_one();
-    }
 
     float current_frame = glfwGetTime();
     delta_time_ = current_frame - last_frame_;
@@ -378,7 +344,8 @@ void PainterScene::run()
 
   }
 
-  exitToClear();//渲染循环在子线程中，所以在子线程中进行释放比较安全。
+  if (on_stopping) on_stopping();
+  exitToClear();
   thread_is_end_ = true;
 }
 
@@ -1114,15 +1081,12 @@ void PainterScene::exitToClear()
     follow_cursor_Coor_ = nullptr;
   }
 
-#ifdef _MSC_VER
-  log4cplus::deinitialize();
-#endif
   picking_texture_.release();
   normal_texture_.release();
   position_texture_.release();
   picking_triangle_.release();
   if (painter_viewer_) painter_viewer_->releaseFourViewTextures();
-  glfwDestroyWindow(window_ptr_);
+
 }
 void PainterScene::framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
@@ -2449,7 +2413,6 @@ GLFWwindow* PainterScene::initWindow()
     const char* description;
     glfwGetError(&description);
     std::cout << "failed to  create GLFW window:" << description << std::endl;
-    glfwTerminate();
     return window_ptr_;
   }
 
@@ -6776,11 +6739,30 @@ int PainterScene::exitWindow()
 
 int PainterScene::configureMessage(std::function<int()> fun, GraphicItemBase* item)
 {
-  std::shared_ptr<MyMessage> fun_msg = std::make_shared<MyMessage>();
-  fun_msg->fun_ = fun;
-  fun_msg->item_ = item;
-  g_fun_mq_.push(fun_msg);
-  return 0;
+  // Scene operations are owned by the render thread.
+  if (!isRenderThread()) return RP3D_FAILED;
+  MyMessage message;
+  message.fun_ = std::move(fun);
+  message.item_ = item;
+  return executeMessage(message);
+}
+
+int PainterScene::executeMessage(MyMessage& message)
+{
+  if (message.item_)
+  {
+    if (message.item_->getType() == display_utils::ITEM_TEXT)
+    {
+      auto* text = dynamic_cast<GraphicItemText*>(message.item_);
+      if (text)
+      {
+        text->loadFacesByASCII();
+        text->loadFacesByUnicode();
+      }
+    }
+    message.item_->initVAOVBO();
+  }
+  return message.fun_ ? message.fun_() : RP3D_NO_ERROR;
 }
 
 int PainterScene::deleteObjThread(int obj_id)

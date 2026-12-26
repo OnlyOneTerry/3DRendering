@@ -2,6 +2,7 @@
 #include "painterEngine/PainterScene.h"
 #include "common/load_resource.h"
 #include "common/ColorBatch.h"
+#include "engine/RenderRuntime.h"
 #include <thread>
 
 #ifdef _MSC_VER
@@ -22,285 +23,9 @@ void window_focus_callback1(GLFWwindow* window, int focused);
 PainterScene* g_scene = nullptr;
 int is_glfw_inited = 0;
 
-void rpEngineInit3dPlugin()
-{
-  LOG_RPENGINE_INFO("CALL::rpEngineInit3dPlugin()");
+#include "engine/PluginRuntimeLifecycle.inc"
 
-  if (!glfwInit())
-  {
-    LOG_RPENGINE_ERROR("failed to glfwInit()");
-  }
-  else
-  {
-    is_glfw_inited = 1;
-    LOG_RPENGINE_INFO("sucess to glfwInit()");
-  }
-
-#ifdef _WIN32
-  char* path_c = NULL;
-  path_c = std::getenv("USERPROFILE");
-  std::string resource_base_dir = path_c + std::string("/resources/");
-  std::string log_base_dir = path_c + std::string("/log/");
-  //创建日志文件夹
-  _mkdir(log_base_dir.c_str());
-#else __linux__
-  char* path_c = NULL;
-  path_c = std::getenv("HOME");
-  std::string resource_base_dir = path_c + std::string("/resources/");
-  std::string log_base_dir = path_c + std::string("/log/");
-  //创建日志文件夹
-  mkdir(log_base_dir.c_str(), S_IRWXU);
-#endif // _WIN32
-
-  //初始化日志配置
-  log4cplus::initialize();
-  PropertyConfigurator::doConfigure(LOG4CPLUS_TEXT(resource_base_dir + "conf/3dplugin.conf"));
-  LOG_RPENGINE_INFO("initialize Log");
-
-  loadResource();
-}
-
-Rp3dHandle rpEngineCreateWindow()
-{
-  LOG_RPENGINE_INFO("CALL::rpEngineCreateWindow()");
-  if (is_glfw_inited == 0)
-  {
-    LOG_RPENGINE_ERROR("failed to glfwInit()");
-    return nullptr;
-  }
-  //若已存在说明已经创建过，释放防止内存泄漏，不能在关闭窗口退出时释放，因为消息队列调用会造成崩溃
-  if (g_scene)
-  {
-    g_scene->exitWindow();
-
-    while (1)
-    {
-      if (g_scene->getThreadIsEnd())
-      {
-        delete g_scene;
-        g_scene = nullptr;
-
-        break;
-      }
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
-  }
-
-  g_scene = new PainterScene();
-
-  std::thread t([ = ]
-  {
-    rpEngineCreateWindowEnvThread();
-    rpEngineCreateWindowLoop();
-  });
-
-  t.detach();
-  
-  Rp3dHandle window = nullptr;
-  clock_t start = clock();
-  clock_t  end = clock();
-  while (1)
-  {
-    end = clock();
-    double total_time = (double)(end - start) / CLOCKS_PER_SEC;
-    if (total_time > 10)break;
-    if ((window = g_scene->getWindow())&&g_scene->getIsSceneInited())break;
-  }
-
-  return window;
-
-}
-
-int rpEngineCreateWindowLoop()
-{
-  if (!g_scene)
-  {
-    LOG_RPENGINE_ERROR("g_scene is null");
-    return RP3D_FAILED;
-  }
-
-  LOG_RPENGINE_INFO("CALL::rpEngineCreateWindowLoop()");
-  g_scene->run();
-  return 0;
-}
-
-void rpEngineCreateWindowEnvThread()
-{
-  if (!g_scene)
-  {
-    LOG_RPENGINE_ERROR("g_scene is null");
-    return;
-  }
-
-  LOG_RPENGINE_INFO("CALL::rpEngineCreateWindowEnvThread()");
-  GLFWwindow* window = g_scene->initWindow();
-
-  if (!window)
-  {
-    LOG_RPENGINE_ERROR("GLFWwindow create failure");
-    return;
-  }
-  glfwShowWindow(window);
-  //绑定回调函数
-  glfwSetFramebufferSizeCallback(window, framebuffer_size_callback1);
-  glfwSetCursorPosCallback(window, mouse_callback1);
-  glfwSetMouseButtonCallback(window, mouse_button_callback1);
-  glfwSetScrollCallback(window, scroll_callback1);
-  glfwSetKeyCallback(window, key_callback1);
-  glfwSetWindowFocusCallback(window, window_focus_callback1);
-  bool load_succ = g_scene->loadOpenglFun();
-
-  if (!load_succ)
-  {
-    std::cout << "failed to load glad" << std::endl;
-  }
-  glfwShowWindow(window);
-  //初始化场景
-  g_scene->initScene();
-}
-
-Rp3dHandle  rpEngineGetWindow()
-{
-  if (g_scene)
-  {
-    return g_scene->getWindow();
-  }
-
-  return nullptr;
-}
-
-void rpEngineReleaseResource()
-{
-  if (g_scene)
-  {
-    delete g_scene;
-    g_scene = nullptr;
-  }
-}
-
-int  rpEngineGetThreadIsEnd()
-{
-  if (g_scene)
-  {
-    return g_scene->getThreadIsEnd();
-  }
-
-  return 1;
-}
-
-Rp3dHandle rpEngineAttachWindow(RpWindHwnd parent_wnd)
-{
-  LOG_RPENGINE_INFO("CALL::rpEngineAttachWindow()");
-
-  if (is_glfw_inited == 0)
-  {
-    LOG_RPENGINE_ERROR("failed to glfwInit()");
-    return NULL;
-  }
-
-  if (g_scene)
-  {
-    g_scene->exitWindow();
-
-    while (1)
-    {
-      if (g_scene->getThreadIsEnd())
-      {
-        delete g_scene;
-        g_scene = nullptr;
-
-        break;
-      }
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
-  }
-
-  g_scene = new PainterScene();//TODO RELEASE
-
-  std::thread t([ = ]
-  {
-    rpEngineAttachWindowEnvThread(parent_wnd);
-    rpEngineCreateWindowLoop();
-  });
-
-  t.detach();
-
-  Rp3dHandle window = nullptr;
-  clock_t start = clock();
-  clock_t  end = clock();
-  while (1)
-  {
-    end = clock();
-    double total_time = (double)(end - start) / CLOCKS_PER_SEC;
-    if (total_time > 10)break;
-    if ((window = g_scene->getWindow()) && g_scene->getIsSceneInited())break;
-  }
-  return window;
-}
-
-void rpEngineAttachWindowEnvThread(RpWindHwnd parent_wnd)
-{
-  if (!g_scene)
-  {
-    LOG_RPENGINE_ERROR("g_scene is null");
-    return;
-  }
-
-  LOG_RPENGINE_INFO("CALL::rpEngineAttachWindowEnvThread()");
-  GLFWwindow* window = g_scene->initWindow();
-
-  if (!window)
-  {
-    std::cout << "GLFWwindow create failure" << std::endl;
-    LOG_RPENGINE_ERROR("GLFWwindow create failure");
-    return;
-  }
-
-  //绑定回调函数
-  glfwSetFramebufferSizeCallback(window, framebuffer_size_callback1);
-  glfwSetCursorPosCallback(window, mouse_callback1);
-  glfwSetMouseButtonCallback(window, mouse_button_callback1);
-  glfwSetScrollCallback(window, scroll_callback1);
-  glfwSetKeyCallback(window, key_callback1);
-  glfwSetWindowFocusCallback(window, window_focus_callback1);
-  bool load_succ = g_scene->loadOpenglFun();
-
-  if (!load_succ)
-  {
-    std::cout << "failed to load glad" << std::endl;
-  }
-  glfwShowWindow(window);
-  //初始化场景
-  g_scene->initScene();
-
-  if (window == NULL)
-  {
-    glfwTerminate();
-  }
-
-  if (parent_wnd == NULL)
-  {
-    return ;
-  }
-
-#ifdef _MSC_VER
-  // 把OpenGL窗体变成hParentWnd的子窗体
-  HWND hwnd_GLFW = glfwGetWin32Window(window);
-  SetParent(hwnd_GLFW, (HWND)parent_wnd);
-  glfwShowWindow(window);
-  // 修改OpenGL窗体大小和父窗体一样，并移动到(0,0)
-  RECT rc = { 0 };
-  GetWindowRect((HWND)parent_wnd, &rc);
-  // 显示OpenGL窗体
-  SetWindowLong(hwnd_GLFW, GWL_STYLE, WS_VISIBLE);
-  MoveWindow(hwnd_GLFW, 0, 0, rc.right - rc.left, rc.bottom - rc.top, TRUE);
-#endif
- 
-}
-
-int rpEngineUpdateWindowSize(RpWindHwnd parent_wnd)
+static int impl_rpEngineUpdateWindowSize(RpWindHwnd parent_wnd)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineUpdateWindowSize()");
 
@@ -332,7 +57,7 @@ int rpEngineUpdateWindowSize(RpWindHwnd parent_wnd)
   return 0;
 }
 
-int rpEngineSetWindowSize(int w, int h)
+static int impl_rpEngineSetWindowSize(int w, int h)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineUpdateWindowSize()");
 
@@ -346,7 +71,7 @@ int rpEngineSetWindowSize(int w, int h)
 
 }
 
-int rpEngineSetWindowPos(int x, int y)
+static int impl_rpEngineSetWindowPos(int x, int y)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineUpdateWindowSize()");
 
@@ -375,7 +100,7 @@ int rpEngineGetVersion(char* version, int* len)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetWindowVisible(int visibility)
+static int impl_rpEngineSetWindowVisible(int visibility)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetWindowVisible()");
 
@@ -394,7 +119,7 @@ int rpEngineSetWindowVisible(int visibility)
   return RP3D_NO_ERROR;
 }
 
-OBJ_ID rpEngineAddSinglePoint(const Rp3dVec3f* position, const Rp3dVec4f* color)
+static OBJ_ID impl_rpEngineAddSinglePoint(const Rp3dVec3f* position, const Rp3dVec4f* color)
 {
   if (!g_scene)
   {
@@ -427,7 +152,7 @@ OBJ_ID rpEngineAddSinglePoint(const Rp3dVec3f* position, const Rp3dVec4f* color)
   return id;
 }
 
-OBJ_ID rpEngineAddSinglePointByType(const Rp3dVec3f* position,
+static OBJ_ID impl_rpEngineAddSinglePointByType(const Rp3dVec3f* position,
                                     const Rp3dVec4f* color, int type)
 {
   if (!g_scene)
@@ -459,7 +184,7 @@ OBJ_ID rpEngineAddSinglePointByType(const Rp3dVec3f* position,
 }
 
 
-OBJ_ID rpEngineAddPointByXYZRGB(float x, float y, float z, float r, float g, float b, float a)
+static OBJ_ID impl_rpEngineAddPointByXYZRGB(float x, float y, float z, float r, float g, float b, float a)
 {
   if (!g_scene)
   {
@@ -474,7 +199,7 @@ OBJ_ID rpEngineAddPointByXYZRGB(float x, float y, float z, float r, float g, flo
   return id;
 }
 
-OBJ_ID rpEngineAddPoint(const Rp3dVec3f* position,
+static OBJ_ID impl_rpEngineAddPoint(const Rp3dVec3f* position,
                         RP3D_LEN data_len,
                         const Rp3dVec4f* color)
 {
@@ -543,7 +268,7 @@ void stringSplit(const std::string& str, const std::string& splits, std::vector<
   }
 }
 
-OBJ_ID rpEngineLoadPointCloud(
+static OBJ_ID impl_rpEngineLoadPointCloud(
   const char* file_path,
   const Rp3dVec4f* color)
 {
@@ -612,7 +337,7 @@ OBJ_ID rpEngineLoadPointCloud(
   return RP3D_FAILED;
 }
 
-OBJ_ID rpEngineAddMultiPoint(const Rp3dVec3f* position,
+static OBJ_ID impl_rpEngineAddMultiPoint(const Rp3dVec3f* position,
                              RP3D_LEN data_len,
                              const Rp3dVec4f* color)
 {
@@ -626,7 +351,7 @@ OBJ_ID rpEngineAddMultiPoint(const Rp3dVec3f* position,
   return rpEngineAddMultiPointByType(position, data_len, color, 0);
 }
 
-int rpEngineAddMultiPointByType(const Rp3dVec3f* position,
+static int impl_rpEngineAddMultiPointByType(const Rp3dVec3f* position,
                                 RP3D_LEN data_len,
                                 const Rp3dVec4f* color, int type)
 {
@@ -699,7 +424,7 @@ int rpEngineAddMultiPointByType(const Rp3dVec3f* position,
 }
 
 
-int rpEngineSetPointSize(OBJ_ID id, int size)
+static int impl_rpEngineSetPointSize(OBJ_ID id, int size)
 {
   if (!g_scene)
   {
@@ -711,7 +436,7 @@ int rpEngineSetPointSize(OBJ_ID id, int size)
   return g_scene->setPointSize(id, size);
 }
 
-OBJ_ID rpEngineAddSingleLine(const Rp3dVec3f* start_pos, const Rp3dVec3f* end_pos,
+static OBJ_ID impl_rpEngineAddSingleLine(const Rp3dVec3f* start_pos, const Rp3dVec3f* end_pos,
                              const Rp3dVec4f* color)
 {
   if (!g_scene)
@@ -762,7 +487,7 @@ OBJ_ID rpEngineAddSingleLine(const Rp3dVec3f* start_pos, const Rp3dVec3f* end_po
   return id;
 }
 
-OBJ_ID rpEngineAddLine(
+static OBJ_ID impl_rpEngineAddLine(
   const Rp3dVec3f* points,
   RP3D_LEN data_len,
   const Rp3dVec4f* color)
@@ -810,7 +535,7 @@ OBJ_ID rpEngineAddLine(
 }
 
 
-OBJ_ID rpEngineAddPolyline(
+static OBJ_ID impl_rpEngineAddPolyline(
   const Rp3dVec3f* points,
   RP3D_LEN data_len,
   const Rp3dVec4f* color)
@@ -857,7 +582,7 @@ OBJ_ID rpEngineAddPolyline(
   return id;
 }
 
-int rpEngineUpdateLine(OBJ_ID id, Rp3dVec3f* points, RP3D_LEN data_len)
+static int impl_rpEngineUpdateLine(OBJ_ID id, Rp3dVec3f* points, RP3D_LEN data_len)
 {
   if (!g_scene)
   {
@@ -882,7 +607,7 @@ int rpEngineUpdateLine(OBJ_ID id, Rp3dVec3f* points, RP3D_LEN data_len)
   return res;
 }
 
-OBJ_ID rpEngineAddSingleTriangle(const Rp3dVec3f* p1, const Rp3dVec3f* p2, const Rp3dVec3f* p3,
+static OBJ_ID impl_rpEngineAddSingleTriangle(const Rp3dVec3f* p1, const Rp3dVec3f* p2, const Rp3dVec3f* p3,
                                  const Rp3dVec4f* color)
 {
   if (!g_scene)
@@ -919,7 +644,7 @@ OBJ_ID rpEngineAddSingleTriangle(const Rp3dVec3f* p1, const Rp3dVec3f* p2, const
   return id;
 }
 
-OBJ_ID rpEngineAddTriangle(
+static OBJ_ID impl_rpEngineAddTriangle(
   const Rp3dVec3f* points,
   RP3D_LEN data_len,
   const Rp3dVec4f* color)
@@ -962,7 +687,7 @@ OBJ_ID rpEngineAddTriangle(
   return id;
 }
 
-OBJ_ID rpEngineAddSurfaceWithNormalAndAxis(
+static OBJ_ID impl_rpEngineAddSurfaceWithNormalAndAxis(
   const Rp3dVec3f* center,
   float length,
   float width,
@@ -1022,7 +747,7 @@ OBJ_ID rpEngineAddSurfaceWithNormalAndAxis(
 }
 
 
-OBJ_ID rpEngineAddSurfaceWithNormal(
+static OBJ_ID impl_rpEngineAddSurfaceWithNormal(
   const Rp3dVec3f* center,
   float length,
   float width,
@@ -1069,7 +794,7 @@ OBJ_ID rpEngineAddSurfaceWithNormal(
   return id;
 }
 
-OBJ_ID rpEngineAddCube(const Rp3dVec3f* center, float length, float width, float height,
+static OBJ_ID impl_rpEngineAddCube(const Rp3dVec3f* center, float length, float width, float height,
                        const Rp3dVec4f* color)
 {
   if (!g_scene)
@@ -1105,7 +830,7 @@ OBJ_ID rpEngineAddCube(const Rp3dVec3f* center, float length, float width, float
 }
 
 
-OBJ_ID rpEngineAddCubeXYZ(float x, float y, float z,
+static OBJ_ID impl_rpEngineAddCubeXYZ(float x, float y, float z,
                           float length,
                           float width,
                           float height,
@@ -1135,7 +860,7 @@ OBJ_ID rpEngineAddCubeXYZ(float x, float y, float z,
   return id;
 }
 
-OBJ_ID rpEngineAddSphere(
+static OBJ_ID impl_rpEngineAddSphere(
   const Rp3dVec3f* center,
   const float r,
   const Rp3dVec4f* color)
@@ -1173,7 +898,7 @@ OBJ_ID rpEngineAddSphere(
 }
 
 
-OBJ_ID rpEngineAddCircleWithNormal(
+static OBJ_ID impl_rpEngineAddCircleWithNormal(
   const Rp3dVec3f* center,
   const float r,
   const int sector_count,
@@ -1219,7 +944,7 @@ OBJ_ID rpEngineAddCircleWithNormal(
   return id;
 }
 
-OBJ_ID rpEngineAddRingWithNormal(
+static OBJ_ID impl_rpEngineAddRingWithNormal(
   const Rp3dVec3f* center,
   const float r,
   const int sector_count,
@@ -1265,7 +990,7 @@ OBJ_ID rpEngineAddRingWithNormal(
   return id;
 }
 
-OBJ_ID rpEngineAddSectorWithNormal(
+static OBJ_ID impl_rpEngineAddSectorWithNormal(
   const Rp3dVec3f* center,
   const float r,
   const int sector_count,
@@ -1313,7 +1038,7 @@ OBJ_ID rpEngineAddSectorWithNormal(
   return id;
 }
 
-int rpEngineAddArcWithPose(
+static int impl_rpEngineAddArcWithPose(
   const Rp3dPosef* pose,
   const float r,
   const float angle,
@@ -1349,7 +1074,7 @@ int rpEngineAddArcWithPose(
   }
 }
 
-OBJ_ID rpEngineAddConeWithNormal(
+static OBJ_ID impl_rpEngineAddConeWithNormal(
   const Rp3dVec3f* center,
   const float r,
   const int sector_count,
@@ -1396,7 +1121,7 @@ OBJ_ID rpEngineAddConeWithNormal(
   return id;
 }
 
-OBJ_ID rpEngineAddCylinder(
+static OBJ_ID impl_rpEngineAddCylinder(
   const Rp3dVec3f* center,
   const float r,
   const int sector_count,
@@ -1433,7 +1158,7 @@ OBJ_ID rpEngineAddCylinder(
   return id;
 }
 
-int rpEngineAddArrow(
+static int impl_rpEngineAddArrow(
   const Rp3dVec3f* start,
   const Rp3dVec3f* end,
   const float r,
@@ -1478,7 +1203,7 @@ int rpEngineAddArrow(
   return id;
 }
 
-OBJ_ID rpEngineAddModel(
+static OBJ_ID impl_rpEngineAddModel(
   const char* package_path,
   const char* urdf_path,
   int type)
@@ -1493,7 +1218,7 @@ OBJ_ID rpEngineAddModel(
   return g_scene->addModel(package_path, urdf_path, (display_utils::ModelType)type);
 }
 
-OBJ_ID rpEngineAddStlFile(const char* stl_path, float scale)
+static OBJ_ID impl_rpEngineAddStlFile(const char* stl_path, float scale)
 {
   if (!g_scene)
   {
@@ -1505,7 +1230,7 @@ OBJ_ID rpEngineAddStlFile(const char* stl_path, float scale)
   return g_scene->addStlThread(stl_path, scale);
 }
 
-OBJ_ID rpEngineAddStl(const char* stl_data, RP3D_LEN data_len)
+static OBJ_ID impl_rpEngineAddStl(const char* stl_data, RP3D_LEN data_len)
 {
   if (!g_scene)
   {
@@ -1516,7 +1241,7 @@ OBJ_ID rpEngineAddStl(const char* stl_data, RP3D_LEN data_len)
   return RP3D_INTERFACE_NOT_IMPL;
 }
 
-OBJ_ID rpEngineAddNurbsCurve(const Rp3dVec3f* control_points, int control_points_len,
+static OBJ_ID impl_rpEngineAddNurbsCurve(const Rp3dVec3f* control_points, int control_points_len,
                              const float* weights, int weights_len, const float* knots, int knots_len, int degree,
                              const Rp3dVec4f* color)
 {
@@ -1569,7 +1294,7 @@ OBJ_ID rpEngineAddNurbsCurve(const Rp3dVec3f* control_points, int control_points
                                       weights_len, knots, knots_len, degree, color);
 }
 
-OBJ_ID rpEngineAddBezierCurve(const Rp3dVec3f* control_points,
+static OBJ_ID impl_rpEngineAddBezierCurve(const Rp3dVec3f* control_points,
                               int control_points_len, int degree, const Rp3dVec4f* color)
 {
   if (!g_scene)
@@ -1599,7 +1324,7 @@ OBJ_ID rpEngineAddBezierCurve(const Rp3dVec3f* control_points,
   return g_scene->addBezierThread(control_points, control_points_len, degree, color);
 }
 
-int rpEngineGetObjectName(OBJ_ID obj_id, char* name)
+static int impl_rpEngineGetObjectName(OBJ_ID obj_id, char* name)
 {
   if (!g_scene)
   {
@@ -1634,7 +1359,7 @@ int rpEnginGetObjectNameVisible(OBJ_ID id, int* visible)
   return RP3D_INTERFACE_NOT_IMPL;
 }
 
-int rpEngineObjectDelete(OBJ_ID obj_id)
+static int impl_rpEngineObjectDelete(OBJ_ID obj_id)
 {
   if (!g_scene)
   {
@@ -1649,7 +1374,7 @@ int rpEngineObjectDelete(OBJ_ID obj_id)
   return  g_scene->deleteObjThread(obj_id);
 }
 
-int rpEngineObjectDeleteAll()
+static int impl_rpEngineObjectDeleteAll()
 {
   if (!g_scene)
   {
@@ -1661,7 +1386,7 @@ int rpEngineObjectDeleteAll()
   return g_scene->deleteObjThread(-1);
 }
 
-int rpEngineAddGrid(
+static int impl_rpEngineAddGrid(
   float width,
   float height,
   unsigned int row,
@@ -1720,7 +1445,7 @@ int rpEngineAddGrid(
                                 show_coordinate);
 }
 
-int rpEngineSetGridSize(
+static int impl_rpEngineSetGridSize(
   OBJ_ID id,
   float width,
   float height,
@@ -1738,7 +1463,7 @@ int rpEngineSetGridSize(
 }
 
 
-int rpEngineSetHorizonGridSize(
+static int impl_rpEngineSetHorizonGridSize(
   float width, float density)
 {
   if (!g_scene)
@@ -1754,7 +1479,7 @@ int rpEngineSetHorizonGridSize(
   int num = width / density;
   return g_scene->setHorizonGridSizeThread(num, density);
 }
-int rpEngineAddCoordinate(
+static int impl_rpEngineAddCoordinate(
   const Rp3dVec3f* origin,
   const Rp3dVec3f* axis_x,
   const Rp3dVec3f* axis_y,
@@ -1783,7 +1508,7 @@ int rpEngineAddCoordinate(
 
 
 
-int rpEngineSetLineThickness(OBJ_ID id, int width)
+static int impl_rpEngineSetLineThickness(OBJ_ID id, int width)
 {
   if (!g_scene)
   {
@@ -1795,7 +1520,7 @@ int rpEngineSetLineThickness(OBJ_ID id, int width)
   int result = g_scene->setLineWidth(id, width);
   return result;
 }
-int rpEngineSetLineDotted(OBJ_ID id, int dotted)
+static int impl_rpEngineSetLineDotted(OBJ_ID id, int dotted)
 {
   if (!g_scene)
   {
@@ -1808,7 +1533,7 @@ int rpEngineSetLineDotted(OBJ_ID id, int dotted)
   return result;
 }
 
-int rpEngineSetObjectColor(OBJ_ID obj_id, const Rp3dVec4f* color)
+static int impl_rpEngineSetObjectColor(OBJ_ID obj_id, const Rp3dVec4f* color)
 {
   if (!g_scene)
   {
@@ -1831,7 +1556,7 @@ int rpEngineSetObjectColor(OBJ_ID obj_id, const Rp3dVec4f* color)
   return res;
 }
 
-int rpEngineSetObjectsColor(
+static int impl_rpEngineSetObjectsColor(
   int* obj_id,
   const Rp3dVec4f* color,
   int len)
@@ -1849,7 +1574,7 @@ int rpEngineSetObjectsColor(
 }
 
 
-int rpEngineGetObjectColor(OBJ_ID obj_id, Rp3dVec4f* color)
+static int impl_rpEngineGetObjectColor(OBJ_ID obj_id, Rp3dVec4f* color)
 {
   if (!g_scene)
   {
@@ -1874,7 +1599,7 @@ int rpEngineGetObjectColor(OBJ_ID obj_id, Rp3dVec4f* color)
   return res;
 }
 
-int rpEngineSetObjectColorRGBA(
+static int impl_rpEngineSetObjectColorRGBA(
   int obj_id,
   float r,
   float g,
@@ -1892,7 +1617,7 @@ int rpEngineSetObjectColorRGBA(
   return id;
 }
 
-int rpEngineSetRenderMode(int mode)
+static int impl_rpEngineSetRenderMode(int mode)
 {
   if (!g_scene)
   {
@@ -1905,7 +1630,7 @@ int rpEngineSetRenderMode(int mode)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
+static int impl_rpEngineSetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
 {
   if (!g_scene)
   {
@@ -1917,7 +1642,7 @@ int rpEngineSetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
   return g_scene->setRobotJoint(robot_id, joints, joint_len);
 }
 
-int rpEngineResetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
+static int impl_rpEngineResetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
 {
   if (!g_scene)
   {
@@ -1928,7 +1653,7 @@ int rpEngineResetRobotJoint(OBJ_ID robot_id, const float* joints, int joint_len)
   return RP3D_INTERFACE_NOT_IMPL;
 }
 
-int rpEngineSetObjectVisible(OBJ_ID obj_id, int visible)
+static int impl_rpEngineSetObjectVisible(OBJ_ID obj_id, int visible)
 {
   if (!g_scene)
   {
@@ -1940,7 +1665,7 @@ int rpEngineSetObjectVisible(OBJ_ID obj_id, int visible)
   return g_scene->setObjectVisible(obj_id, visible);
 }
 
-int rpEngineGetObjectVisible(OBJ_ID obj_id, int* visible)
+static int impl_rpEngineGetObjectVisible(OBJ_ID obj_id, int* visible)
 {
   if (!g_scene)
   {
@@ -1962,7 +1687,7 @@ int rpEngineGetObjectVisible(OBJ_ID obj_id, int* visible)
   }
 }
 
-OBJ_ID rpEngineLoadMesh(const Rp3dVec3f* pos_info, RP3D_LEN data_len)
+static OBJ_ID impl_rpEngineLoadMesh(const Rp3dVec3f* pos_info, RP3D_LEN data_len)
 {
   if (!g_scene)
   {
@@ -2003,7 +1728,7 @@ OBJ_ID rpEngineLoadMesh(const Rp3dVec3f* pos_info, RP3D_LEN data_len)
   return id;
 }
 
- OBJ_ID rpEngineLoadMeshNormal(const Rp3dVec3f* pos_info, RP3D_LEN data_len, const Rp3dVec4f* color, float scale)
+static OBJ_ID impl_rpEngineLoadMeshNormal(const Rp3dVec3f* pos_info, RP3D_LEN data_len, const Rp3dVec4f* color, float scale)
 {
    if (!g_scene)
    {
@@ -2042,7 +1767,7 @@ OBJ_ID rpEngineLoadMesh(const Rp3dVec3f* pos_info, RP3D_LEN data_len)
    return id;
 }
 
-OBJ_ID rpEngineLoadMeshWithIndex(const Rp3dVec3f* pos_info, RP3D_LEN data_len,
+static OBJ_ID impl_rpEngineLoadMeshWithIndex(const Rp3dVec3f* pos_info, RP3D_LEN data_len,
                                  Rp3dVec3i* index, int index_len)
 {
   if (!g_scene)
@@ -2082,7 +1807,7 @@ OBJ_ID rpEngineLoadMeshWithIndex(const Rp3dVec3f* pos_info, RP3D_LEN data_len,
  * @param data_len xyz为一组，表示有多少组
  * @param return 物件ID
  */
-OBJ_ID rpEngineLoadMeshWithNormal(const Rp3dVec3f* points, RP3D_LEN data_len,
+static OBJ_ID impl_rpEngineLoadMeshWithNormal(const Rp3dVec3f* points, RP3D_LEN data_len,
                                   const Rp3dVec3f* normals)
 {
   if (!g_scene)
@@ -2136,7 +1861,7 @@ OBJ_ID rpEngineLoadMeshWithNormal(const Rp3dVec3f* points, RP3D_LEN data_len,
   return id;
 }
 
-OBJ_ID rpEngineAddText(const char* text_str,
+static OBJ_ID impl_rpEngineAddText(const char* text_str,
                        RP3D_LEN str_len, int screen_x, int screen_y, float size, Rp3dVec4f* color)
 {
   if (!g_scene)
@@ -2164,7 +1889,7 @@ OBJ_ID rpEngineAddText(const char* text_str,
   return g_scene->addTextThread(text_str, str_len, screen_x, screen_y, size, color_array);
 }
 
- OBJ_ID rpEngineAddChinaText(const wchar_t* text_str, RP3D_LEN str_len, int screen_x, int screen_y, float size, Rp3dVec4f* color)
+static OBJ_ID impl_rpEngineAddChinaText(const wchar_t* text_str, RP3D_LEN str_len, int screen_x, int screen_y, float size, Rp3dVec4f* color)
 {
 
    if (!g_scene)
@@ -2192,7 +1917,7 @@ OBJ_ID rpEngineAddText(const char* text_str,
    return g_scene->addChinaTextThread(text_str, str_len, screen_x, screen_y, size, color_array);
 }
 
-int rpEngineSetTextPosition(OBJ_ID id, int screen_x, int screen_y)
+static int impl_rpEngineSetTextPosition(OBJ_ID id, int screen_x, int screen_y)
 {
   if (!g_scene)
   {
@@ -2204,7 +1929,7 @@ int rpEngineSetTextPosition(OBJ_ID id, int screen_x, int screen_y)
   return g_scene->setTextPosition(id, screen_x, screen_y);
 }
 
-int rpEngineSetTextString(OBJ_ID id, const char* text_str)
+static int impl_rpEngineSetTextString(OBJ_ID id, const char* text_str)
 {
   if (!g_scene)
   {
@@ -2223,7 +1948,7 @@ int rpEngineSetTextString(OBJ_ID id, const char* text_str)
   return g_scene->setTextString(id, text_str);
 }
 
-int rpEngineSetTextSize(OBJ_ID id, float size)
+static int impl_rpEngineSetTextSize(OBJ_ID id, float size)
 {
   if (!g_scene)
   {
@@ -2235,7 +1960,7 @@ int rpEngineSetTextSize(OBJ_ID id, float size)
   return g_scene->setTextSize(id, size);
 }
 
-int rpEngineMoveObject(OBJ_ID obj_id, const Rp3dVec3f* position)
+static int impl_rpEngineMoveObject(OBJ_ID obj_id, const Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2256,7 +1981,7 @@ int rpEngineMoveObject(OBJ_ID obj_id, const Rp3dVec3f* position)
   return g_scene->moveObject(obj_id, pos);
 }
 
-int rpEngineMoveObjectRef(OBJ_ID obj_id, const Rp3dVec3f* position)
+static int impl_rpEngineMoveObjectRef(OBJ_ID obj_id, const Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2270,7 +1995,7 @@ int rpEngineMoveObjectRef(OBJ_ID obj_id, const Rp3dVec3f* position)
 }
 
 
-int rpEngineMoveObjectXYZ(OBJ_ID obj_id, float x, float y, float z)
+static int impl_rpEngineMoveObjectXYZ(OBJ_ID obj_id, float x, float y, float z)
 {
   if (!g_scene)
   {
@@ -2283,7 +2008,7 @@ int rpEngineMoveObjectXYZ(OBJ_ID obj_id, float x, float y, float z)
   return g_scene->moveObjectXYZ(obj_id, x, y, z);
 }
 
-int rpEngineSetRefPose(OBJ_ID obj_id, const Rp3dPosef* ref_pose)
+static int impl_rpEngineSetRefPose(OBJ_ID obj_id, const Rp3dPosef* ref_pose)
 {
   if (!g_scene)
   {
@@ -2302,7 +2027,7 @@ int rpEngineSetRefPose(OBJ_ID obj_id, const Rp3dPosef* ref_pose)
   return g_scene->setRefPose(obj_id, ref_pose);
 }
 
-int rpEngineGetRefPose(OBJ_ID obj_id, Rp3dPosef* ref_pose)
+static int impl_rpEngineGetRefPose(OBJ_ID obj_id, Rp3dPosef* ref_pose)
 {
   if (!g_scene)
   {
@@ -2315,7 +2040,7 @@ int rpEngineGetRefPose(OBJ_ID obj_id, Rp3dPosef* ref_pose)
 }
 
 
-int rpEngineRotateObject(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
+static int impl_rpEngineRotateObject(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
 {
   if (!g_scene)
   {
@@ -2337,7 +2062,7 @@ int rpEngineRotateObject(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
   return g_scene->rotateObject(obj_id, axis_0, angle, true);
 }
 
-int rpEngineRotateObjectRef(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
+static int impl_rpEngineRotateObjectRef(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
 {
   if (!g_scene)
   {
@@ -2359,7 +2084,7 @@ int rpEngineRotateObjectRef(OBJ_ID obj_id, const Rp3dVec3f* axis, float angle)
   return g_scene->rotateObjectRef(obj_id, axis0, angle);
 }
 
-int rpEngineRotateObjectX(OBJ_ID obj_id, float angle)
+static int impl_rpEngineRotateObjectX(OBJ_ID obj_id, float angle)
 {
   if (!g_scene)
   {
@@ -2372,7 +2097,7 @@ int rpEngineRotateObjectX(OBJ_ID obj_id, float angle)
   float axis[3] = {1.0f, 0.0f, 0.0f};
   return g_scene->rotateObject(obj_id, axis, angle, false);
 }
-int rpEngineRotateObjectY(OBJ_ID obj_id, float angle)
+static int impl_rpEngineRotateObjectY(OBJ_ID obj_id, float angle)
 {
   if (!g_scene)
   {
@@ -2385,7 +2110,7 @@ int rpEngineRotateObjectY(OBJ_ID obj_id, float angle)
   float axis[3] = { 0.0f, 1.0f, 0.0f };
   return g_scene->rotateObject(obj_id, axis, angle, false);
 }
-int rpEngineRotateObjectZ(OBJ_ID obj_id, float angle)
+static int impl_rpEngineRotateObjectZ(OBJ_ID obj_id, float angle)
 {
   if (!g_scene)
   {
@@ -2399,7 +2124,7 @@ int rpEngineRotateObjectZ(OBJ_ID obj_id, float angle)
   return g_scene->rotateObject(obj_id, axis, angle, false);
 }
 
-int rpEngineObjectScale(OBJ_ID obj_id, const Rp3dVec3f* axis)
+static int impl_rpEngineObjectScale(OBJ_ID obj_id, const Rp3dVec3f* axis)
 {
   if (!g_scene)
   {
@@ -2429,7 +2154,7 @@ void rpEgineSetDisplayMode(int mode)
   }
 }
 
-int rpEngineSetObjectRenderMode(OBJ_ID obj_id, int mode)
+static int impl_rpEngineSetObjectRenderMode(OBJ_ID obj_id, int mode)
 {
   if (!g_scene)
   {
@@ -2441,7 +2166,7 @@ int rpEngineSetObjectRenderMode(OBJ_ID obj_id, int mode)
   return g_scene->setObjDisplayMode(obj_id, (display_utils::DisplayMode)mode);
 }
 
-int rpEngineSetTransparency(OBJ_ID obj_id, float transparency)
+static int impl_rpEngineSetTransparency(OBJ_ID obj_id, float transparency)
 {
   if (!g_scene)
   {
@@ -2453,7 +2178,7 @@ int rpEngineSetTransparency(OBJ_ID obj_id, float transparency)
   return g_scene->setTransparencyThread(obj_id, transparency);
 }
 
-int rpEngineGetTransparency(OBJ_ID obj_id, float* transparency)
+static int impl_rpEngineGetTransparency(OBJ_ID obj_id, float* transparency)
 {
   if (!g_scene)
   {
@@ -2465,8 +2190,9 @@ int rpEngineGetTransparency(OBJ_ID obj_id, float* transparency)
   return g_scene->getTransparency(obj_id, transparency);
 }
 
-int rpEngineGetSelectedObjId(OBJ_ID* selected_array, int* selected_len)
+static int impl_rpEngineGetSelectedObjId(OBJ_ID* selected_array, int* selected_len)
 {
+  if (!selected_len || *selected_len < 0) return RP3D_INTERFACE_DATA_INVALID;
   if (!g_scene)
   {
     LOG_RPENGINE_ERROR("g_scene is null");
@@ -2486,13 +2212,12 @@ int rpEngineGetSelectedObjId(OBJ_ID* selected_array, int* selected_len)
   }
 
   std::set<int> selectedIds = g_scene->getSelectObjects();
-  int count = selectedIds.size() >= *selected_len ? *selected_len : selectedIds.size();
   std::set<int>::iterator iter = selectedIds.begin();
   int index = 0;
 
   for (; iter != selectedIds.end(); iter++)
   {
-    if (index > *selected_len)
+    if (index >= *selected_len)
     {
       break;
     }
@@ -2504,7 +2229,7 @@ int rpEngineGetSelectedObjId(OBJ_ID* selected_array, int* selected_len)
   return RP3D_NO_ERROR;
 }
 
-void rpEngineSetCameraLocation(const Rp3dVec3f* position)
+static void impl_rpEngineSetCameraLocation(const Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2529,7 +2254,7 @@ void rpEngineSetCameraLocation(const Rp3dVec3f* position)
   g_scene->setCameraPosition(pos);
 }
 
-int rpEngineGetCameraLocation(Rp3dVec3f* position)
+static int impl_rpEngineGetCameraLocation(Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2551,7 +2276,7 @@ int rpEngineGetCameraLocation(Rp3dVec3f* position)
   return RP3D_NO_ERROR;
 }
 
-void rpEngineSetCameraTarget(const Rp3dVec3f* position)
+static void impl_rpEngineSetCameraTarget(const Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2567,7 +2292,7 @@ void rpEngineSetCameraTarget(const Rp3dVec3f* position)
   g_scene->setCameraTarget((float*)position);
 }
 
-int rpEngineGetCameraTarget(Rp3dVec3f* position)
+static int impl_rpEngineGetCameraTarget(Rp3dVec3f* position)
 {
   if (!g_scene)
   {
@@ -2589,7 +2314,7 @@ int rpEngineGetCameraTarget(Rp3dVec3f* position)
   return RP3D_NO_ERROR;
 }
 
-void rpEngineSetCameraZoom(float zoom)
+static void impl_rpEngineSetCameraZoom(float zoom)
 {
   if (!g_scene)
   {
@@ -2599,7 +2324,7 @@ void rpEngineSetCameraZoom(float zoom)
   g_scene->setCameraZoom(zoom);
 }
 
-int rpEngineGetCameraZoom(float* zoom)
+static int impl_rpEngineGetCameraZoom(float* zoom)
 {
   if (!g_scene)
   {
@@ -2611,7 +2336,7 @@ int rpEngineGetCameraZoom(float* zoom)
   return RP3D_NO_ERROR;
 }
 
-void rpEngineSetCameraMatrix(const float* matrix_4x4, int len)
+static void impl_rpEngineSetCameraMatrix(const float* matrix_4x4, int len)
 {
   if (!g_scene)
   {
@@ -2627,7 +2352,7 @@ void rpEngineSetCameraMatrix(const float* matrix_4x4, int len)
   g_scene->setCameraPositionMatrix(matrix_4x4, len);
 }
 
-void rpEngineGetCameraMatrix(float* matrix_4x4, int* len)
+static void impl_rpEngineGetCameraMatrix(float* matrix_4x4, int* len)
 {
   if (!g_scene)
   {
@@ -2643,7 +2368,7 @@ void rpEngineGetCameraMatrix(float* matrix_4x4, int* len)
   g_scene->getCameraPositionMatrix(matrix_4x4, len);
 }
 
-void rpEngineSetCameraUp(const Rp3dVec3f* up)
+static void impl_rpEngineSetCameraUp(const Rp3dVec3f* up)
 {
   if (!g_scene)
   {
@@ -2660,7 +2385,7 @@ void rpEngineSetCameraUp(const Rp3dVec3f* up)
   g_scene->setCameraUp(u);
 }
 
-int rpEngineSetViewMode(int type)
+static int impl_rpEngineSetViewMode(int type)
 {
   if (!g_scene)
   {
@@ -2673,7 +2398,7 @@ int rpEngineSetViewMode(int type)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineGetViewMode(int* type)
+static int impl_rpEngineGetViewMode(int* type)
 {
   return RP3D_INTERFACE_NOT_IMPL;
 }
@@ -2700,12 +2425,12 @@ void rpEnginSetNear(float dis)
   g_scene->setNear(dis);
 }
 
-void rpEngineSetAnimationInfo(const float* info, int interplation, int rate)
+static void impl_rpEngineSetAnimationInfo(const float* info, int interplation, int rate)
 {
 
 }
 
-int rpEngineSetObjectMatrix(OBJ_ID obj_id, const float* matrix_4x4)
+static int impl_rpEngineSetObjectMatrix(OBJ_ID obj_id, const float* matrix_4x4)
 {
   if (!g_scene)
   {
@@ -2718,7 +2443,7 @@ int rpEngineSetObjectMatrix(OBJ_ID obj_id, const float* matrix_4x4)
   return g_scene->transformObject(obj_id, matrix_4x4);
 }
 
-int rpEngineSetObjectMatrixByType(OBJ_ID obj_id, const float* matrix_4x4, int type)
+static int impl_rpEngineSetObjectMatrixByType(OBJ_ID obj_id, const float* matrix_4x4, int type)
 {
   if (!g_scene)
   {
@@ -2731,7 +2456,7 @@ int rpEngineSetObjectMatrixByType(OBJ_ID obj_id, const float* matrix_4x4, int ty
   return g_scene->transformObjectByType(obj_id, matrix_4x4, (TRANSFORM_TYPE)type);
 }
 
-int rpEngineGetObjectMatrix(OBJ_ID obj_id,  float* matrix_4x4)
+static int impl_rpEngineGetObjectMatrix(OBJ_ID obj_id,  float* matrix_4x4)
 {
   if (!g_scene)
   {
@@ -2743,7 +2468,7 @@ int rpEngineGetObjectMatrix(OBJ_ID obj_id,  float* matrix_4x4)
   return g_scene->getTranformMatrix(obj_id, matrix_4x4);
 }
 
-int rpEngineSetObjectMatrixRef(OBJ_ID obj_id, const float* matrix_4x4)
+static int impl_rpEngineSetObjectMatrixRef(OBJ_ID obj_id, const float* matrix_4x4)
 {
   if (!g_scene)
   {
@@ -2818,7 +2543,7 @@ void window_focus_callback1(GLFWwindow* window, int focused)
 }
 
 
-int rpEngineZoomExtents()
+static int impl_rpEngineZoomExtents()
 {
   if (!g_scene)
   {
@@ -2830,7 +2555,7 @@ int rpEngineZoomExtents()
   return RP3D_NO_ERROR;
 }
 
-int rpEngineZoomSelected()
+static int impl_rpEngineZoomSelected()
 {
   if (!g_scene)
   {
@@ -2842,12 +2567,12 @@ int rpEngineZoomSelected()
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetSnapDistance(int style, float distance)
+static int impl_rpEngineSetSnapDistance(int style, float distance)
 {
   return RP3D_INTERFACE_NOT_IMPL;
 }
 
-int rpEngineSetSceneBackgroundColor(Rp3dVec4f* color)
+static int impl_rpEngineSetSceneBackgroundColor(Rp3dVec4f* color)
 {
   if (!g_scene)
   {
@@ -2860,7 +2585,7 @@ int rpEngineSetSceneBackgroundColor(Rp3dVec4f* color)
 }
 
 
-int rpEngineGetCurrentItemId()
+static int impl_rpEngineGetCurrentItemId()
 {
   if (!g_scene)
   {
@@ -2871,7 +2596,7 @@ int rpEngineGetCurrentItemId()
   return  g_scene->getCurrentItemId();
 }
 
-int rpEngineGetObjPosition(OBJ_ID id, Rp3dVec3f* pos)
+static int impl_rpEngineGetObjPosition(OBJ_ID id, Rp3dVec3f* pos)
 {
   if (!g_scene)
   {
@@ -2888,7 +2613,7 @@ int rpEngineGetObjPosition(OBJ_ID id, Rp3dVec3f* pos)
 }
 
 
-int rpEngineSetHorizonGridVisibility(int visibility)
+static int impl_rpEngineSetHorizonGridVisibility(int visibility)
 {
   if (!g_scene)
   {
@@ -2910,7 +2635,7 @@ int rpEngineSetHorizonGridVisibility(int visibility)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineGetHorizonGridVisibility(int* visibility)
+static int impl_rpEngineGetHorizonGridVisibility(int* visibility)
 {
   if (!g_scene)
   {
@@ -2926,7 +2651,7 @@ int rpEngineGetHorizonGridVisibility(int* visibility)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetObjectSelected(OBJ_ID id, int selected)
+static int impl_rpEngineSetObjectSelected(OBJ_ID id, int selected)
 {
   if (!g_scene)
   {
@@ -2938,7 +2663,7 @@ int rpEngineSetObjectSelected(OBJ_ID id, int selected)
   return g_scene->setSelected(id, selected);
 }
 
-int rpEngineGetObjectSelected(OBJ_ID id, int* selected)
+static int impl_rpEngineGetObjectSelected(OBJ_ID id, int* selected)
 {
   if (!g_scene)
   {
@@ -2961,7 +2686,7 @@ int rpEngineGetObjectSelected(OBJ_ID id, int* selected)
   }
 }
 
-int rpEngineClearObjectSelected()
+static int impl_rpEngineClearObjectSelected()
 {
   if (!g_scene)
   {
@@ -2974,7 +2699,7 @@ int rpEngineClearObjectSelected()
   return RP3D_NO_ERROR;
 }
 
-int rpEngineBindObjs(const OBJ_ID* ids, int ids_len, OBJ_ID base_id)
+static int impl_rpEngineBindObjs(const OBJ_ID* ids, int ids_len, OBJ_ID base_id)
 {
   if (!g_scene)
   {
@@ -2997,7 +2722,7 @@ int rpEngineBindObjs(const OBJ_ID* ids, int ids_len, OBJ_ID base_id)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineAppendBindObj(const OBJ_ID id, OBJ_ID base_id)
+static int impl_rpEngineAppendBindObj(const OBJ_ID id, OBJ_ID base_id)
 {
   if (!g_scene)
   {
@@ -3010,7 +2735,7 @@ int rpEngineAppendBindObj(const OBJ_ID id, OBJ_ID base_id)
   return g_scene->appendBindObj(id, base_id);
 }
 
-int rpEngineRemoveBindObj(const OBJ_ID id, OBJ_ID base_id)
+static int impl_rpEngineRemoveBindObj(const OBJ_ID id, OBJ_ID base_id)
 {
   if (!g_scene)
   {
@@ -3023,7 +2748,7 @@ int rpEngineRemoveBindObj(const OBJ_ID id, OBJ_ID base_id)
   return g_scene->romoveBindObj(id, base_id);
 }
 
-int rpEngineUnbindObjs(const OBJ_ID* ids, int ids_len)
+static int impl_rpEngineUnbindObjs(const OBJ_ID* ids, int ids_len)
 {
   if (!g_scene)
   {
@@ -3047,7 +2772,7 @@ int rpEngineUnbindObjs(const OBJ_ID* ids, int ids_len)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineUnbindObjsByBaseId(OBJ_ID base_id)
+static int impl_rpEngineUnbindObjsByBaseId(OBJ_ID base_id)
 {
   if (!g_scene)
   {
@@ -3060,7 +2785,7 @@ int rpEngineUnbindObjsByBaseId(OBJ_ID base_id)
   return g_scene->unBindObjByBaseId(base_id);
 }
 
-int rpEngineGetObjType(OBJ_ID id, int* obj_type)
+static int impl_rpEngineGetObjType(OBJ_ID id, int* obj_type)
 {
   if (!g_scene)
   {
@@ -3076,7 +2801,7 @@ int rpEngineGetObjType(OBJ_ID id, int* obj_type)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetObjType(OBJ_ID id, int obj_type)
+static int impl_rpEngineSetObjType(OBJ_ID id, int obj_type)
 {
   if (!g_scene)
   {
@@ -3092,19 +2817,7 @@ int rpEngineSetObjType(OBJ_ID id, int obj_type)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineExit()
-{
-  LOG_RPENGINE_INFO("CALL::rpEngineExit()");
-
-  if (g_scene)
-  {
-    g_scene->exitWindow();
-  }
-  is_glfw_inited = 0;
-  return RP3D_NO_ERROR;
-}
-
-int rpEngineEnableRenderLoop(int enable)
+static int impl_rpEngineEnableRenderLoop(int enable)
 {
   if (!g_scene)
   {
@@ -3118,7 +2831,7 @@ int rpEngineEnableRenderLoop(int enable)
 }
 
 
-int rpEnginePointSelectCallBack(POINT_SELECT_CALLBACK callback, void* p)
+static int impl_rpEnginePointSelectCallBack(POINT_SELECT_CALLBACK callback, void* p)
 {
   if (!g_scene)
   {
@@ -3130,7 +2843,7 @@ int rpEnginePointSelectCallBack(POINT_SELECT_CALLBACK callback, void* p)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineFrameSelectCallBack(FRAME_SELECT_CALLBACK callback, void* p)
+static int impl_rpEngineFrameSelectCallBack(FRAME_SELECT_CALLBACK callback, void* p)
 {
   if (!g_scene)
   {
@@ -3142,7 +2855,7 @@ int rpEngineFrameSelectCallBack(FRAME_SELECT_CALLBACK callback, void* p)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineMouseButtonCallBack(MOUSE_BUTTON_CALLBACK callback, void* p)
+static int impl_rpEngineMouseButtonCallBack(MOUSE_BUTTON_CALLBACK callback, void* p)
 {
   if (!g_scene)
   {
@@ -3154,7 +2867,7 @@ int rpEngineMouseButtonCallBack(MOUSE_BUTTON_CALLBACK callback, void* p)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineRotateCallback(ROTATE_CALLBACK callback, void* p)
+static int impl_rpEngineRotateCallback(ROTATE_CALLBACK callback, void* p)
 {
   if (!g_scene)
   {
@@ -3166,7 +2879,7 @@ int rpEngineRotateCallback(ROTATE_CALLBACK callback, void* p)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSurfaceCaptureCallback(SURFACE_CAPTURE_CALLBACK callback, void* p)
+static int impl_rpEngineSurfaceCaptureCallback(SURFACE_CAPTURE_CALLBACK callback, void* p)
 {
   if (!g_scene)
   {
@@ -3178,7 +2891,7 @@ int rpEngineSurfaceCaptureCallback(SURFACE_CAPTURE_CALLBACK callback, void* p)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetMeasureToolEnableType(int measure_type)
+static int impl_rpEngineSetMeasureToolEnableType(int measure_type)
 {
   if (!g_scene)
   {
@@ -3191,7 +2904,7 @@ int rpEngineSetMeasureToolEnableType(int measure_type)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetParentId(OBJ_ID child_id, OBJ_ID parent_id)
+static int impl_rpEngineSetParentId(OBJ_ID child_id, OBJ_ID parent_id)
 {
   if (!g_scene)
   {
@@ -3203,7 +2916,7 @@ int rpEngineSetParentId(OBJ_ID child_id, OBJ_ID parent_id)
   return g_scene->setParentId(child_id, parent_id);
 }
 
-int rpEngineGetParentId(OBJ_ID child_id)
+static int impl_rpEngineGetParentId(OBJ_ID child_id)
 {
   if (!g_scene)
   {
@@ -3214,7 +2927,7 @@ int rpEngineGetParentId(OBJ_ID child_id)
   return g_scene->getParentId(child_id);
 }
 
-int rpEngineEnableAdsord(int enable)
+static int impl_rpEngineEnableAdsord(int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineEnableAdsord()");
 
@@ -3228,7 +2941,7 @@ int rpEngineEnableAdsord(int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetAdsordDistance(float distance)
+static int impl_rpEngineSetAdsordDistance(float distance)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetAdsordDistance()");
 
@@ -3242,7 +2955,7 @@ int rpEngineSetAdsordDistance(float distance)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineEnableCreateCoordinateSys(int enable)
+static int impl_rpEngineEnableCreateCoordinateSys(int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineEnableCreateCoordinateSys()");
 
@@ -3256,7 +2969,7 @@ int rpEngineEnableCreateCoordinateSys(int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetAdsordable(int id, int enable)
+static int impl_rpEngineSetAdsordable(int id, int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetAdsordable()");
 
@@ -3270,7 +2983,7 @@ int rpEngineSetAdsordable(int id, int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetCoorCanbeAdsorded(int* ids, int len, int enable)
+static int impl_rpEngineSetCoorCanbeAdsorded(int* ids, int len, int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetCoorCanbeAdsorded()");
 
@@ -3303,7 +3016,7 @@ int rpEngineSetCoorCanbeAdsorded(int* ids, int len, int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetSurfaceCaptureAble(int* ids, int len, int enable)
+static int impl_rpEngineSetSurfaceCaptureAble(int* ids, int len, int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetSurfaceCaptureAble()");
 
@@ -3330,7 +3043,7 @@ int rpEngineSetSurfaceCaptureAble(int* ids, int len, int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineEnableSurfaceCapture(int enable)
+static int impl_rpEngineEnableSurfaceCapture(int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineEnableSurfaceCapture()");
 
@@ -3345,7 +3058,7 @@ int rpEngineEnableSurfaceCapture(int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineGetObjectData(int id, Rp3dVec3f* points, int point_count)
+static int impl_rpEngineGetObjectData(int id, Rp3dVec3f* points, int point_count)
 {
   if (!g_scene)
   {
@@ -3383,7 +3096,7 @@ int rpEngineGetObjectData(int id, Rp3dVec3f* points, int point_count)
   return ret;
 }
 
-int rpEngineSet3DOperatorMode(int mode)
+static int impl_rpEngineSet3DOperatorMode(int mode)
 {
   LOG_RPENGINE_INFO_FMT("CALL::rpEngineSet3DOperatorMode() mode: %d",mode);
   if (!g_scene)
@@ -3397,7 +3110,7 @@ int rpEngineSet3DOperatorMode(int mode)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetRenderable(OBJ_ID id, int enable)
+static int impl_rpEngineSetRenderable(OBJ_ID id, int enable)
 {
   LOG_RPENGINE_INFO_FMT("CALL::rpEngineSetRenderable()id:%d  enable: %d", enable);
   if (!g_scene)
@@ -3410,7 +3123,7 @@ int rpEngineSetRenderable(OBJ_ID id, int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetAllRenderable(int enable)
+static int impl_rpEngineSetAllRenderable(int enable)
 {
   LOG_RPENGINE_INFO_FMT("CALL::rpEngineSetAllRenderable() enable :%d",enable);
   if (!g_scene)
@@ -3424,7 +3137,7 @@ int rpEngineSetAllRenderable(int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetDrawFrameRate(int rate)
+static int impl_rpEngineSetDrawFrameRate(int rate)
 {
   LOG_RPENGINE_INFO_FMT("CALL::rpEngineSetDrawFrameRate() rate :%d", rate);
   if (!g_scene)
@@ -3438,7 +3151,7 @@ int rpEngineSetDrawFrameRate(int rate)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetObjectsSelectable(int* ids, int len, int able)
+static int impl_rpEngineSetObjectsSelectable(int* ids, int len, int able)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetObjectsSelectable()");
   if (!g_scene)
@@ -3458,7 +3171,7 @@ int rpEngineSetObjectsSelectable(int* ids, int len, int able)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSet3DOperatorVisible(int visible)
+static int impl_rpEngineSet3DOperatorVisible(int visible)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetObjectsSelectable()");
   if (!g_scene)
@@ -3471,7 +3184,7 @@ int rpEngineSet3DOperatorVisible(int visible)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineGetLastestId()
+static int impl_rpEngineGetLastestId()
 {
   LOG_RPENGINE_INFO("CALL::rpEngineGetMaxId()");
   if (!g_scene)
@@ -3482,7 +3195,7 @@ int rpEngineGetLastestId()
   return g_scene->getLastestId();
 }
 
-int rpEngineScreenShot(const char* dir_path, const char* name, int type)
+static int impl_rpEngineScreenShot(const char* dir_path, const char* name, int type)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineGetMaxId()");
   if (!g_scene)
@@ -3495,7 +3208,7 @@ int rpEngineScreenShot(const char* dir_path, const char* name, int type)
   return g_scene->screenShotThread(path,nm,SnapImgType(type));
 }
 
-int rpEngineUpdateData(OBJ_ID id, const float* data, int len)
+static int impl_rpEngineUpdateData(OBJ_ID id, const float* data, int len)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineGetMaxId()");
   if (!g_scene)
@@ -3506,7 +3219,7 @@ int rpEngineUpdateData(OBJ_ID id, const float* data, int len)
   return g_scene->updateDataThread(id,data,len);
 }
 
-int rpEngineSetHighLightColor(const Rp3dVec3f* color)
+static int impl_rpEngineSetHighLightColor(const Rp3dVec3f* color)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetHightLightColor()");
   if (!g_scene||!color)
@@ -3519,7 +3232,7 @@ int rpEngineSetHighLightColor(const Rp3dVec3f* color)
    return RP3D_NO_ERROR;
 }
 
-int rpEngineSetMeshFeaturePoints(OBJ_ID id, Rp3dVec3f* points, int point_count)
+static int impl_rpEngineSetMeshFeaturePoints(OBJ_ID id, Rp3dVec3f* points, int point_count)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetMeshFeaturePoints()");
   if (!g_scene )
@@ -3547,7 +3260,7 @@ int rpEngineSetMeshFeaturePoints(OBJ_ID id, Rp3dVec3f* points, int point_count)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetCapturePointEnable(int enable)
+static int impl_rpEngineSetCapturePointEnable(int enable)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetCapturePointEnable()");
   if (!g_scene)
@@ -3560,7 +3273,7 @@ int rpEngineSetCapturePointEnable(int enable)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetRenderDepthParameter(float d_far, float d_near)
+static int impl_rpEngineSetRenderDepthParameter(float d_far, float d_near)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetCapturePointEnable()");
   if (!g_scene)
@@ -3573,7 +3286,7 @@ int rpEngineSetRenderDepthParameter(float d_far, float d_near)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetRenderXrayParameter(float edgefalloff, float intensity, float ambient)
+static int impl_rpEngineSetRenderXrayParameter(float edgefalloff, float intensity, float ambient)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetCapturePointEnable()");
   if (!g_scene)
@@ -3586,7 +3299,7 @@ int rpEngineSetRenderXrayParameter(float edgefalloff, float intensity, float amb
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetDisplayType(int type)
+static int impl_rpEngineSetDisplayType(int type)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetCapturePointEnable()");
   if (!g_scene)
@@ -3599,7 +3312,7 @@ int rpEngineSetDisplayType(int type)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineAddBoundingBox(OBJ_ID id)
+static int impl_rpEngineAddBoundingBox(OBJ_ID id)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineAddBoundingBox()");
   if (!g_scene)
@@ -3612,7 +3325,7 @@ int rpEngineAddBoundingBox(OBJ_ID id)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSet3DViewOrthoDislay(int is_ortho)
+static int impl_rpEngineSet3DViewOrthoDislay(int is_ortho)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSet3DViewOrthoDislay()");
   if (!g_scene)
@@ -3625,7 +3338,7 @@ int rpEngineSet3DViewOrthoDislay(int is_ortho)
   return RP3D_NO_ERROR;
 }
 
-int rpEngineSetObjName(OBJ_ID id, const wchar_t* text_str, RP3D_LEN str_len, float size, Rp3dVec4f* color)
+static int impl_rpEngineSetObjName(OBJ_ID id, const wchar_t* text_str, RP3D_LEN str_len, float size, Rp3dVec4f* color)
 {
   LOG_RPENGINE_INFO("CALL::rpEngineSetObjName()");
   if (!g_scene)
@@ -3645,3 +3358,4 @@ int rpEngineSetObjName(OBJ_ID id, const wchar_t* text_str, RP3D_LEN str_len, flo
   return RP3D_NO_ERROR;
 }
 
+#include "engine/RenderDispatch.inc"

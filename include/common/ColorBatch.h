@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "rp_3d_plugin_interface_types.h"
 #include <optional>
