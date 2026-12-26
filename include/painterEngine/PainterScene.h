@@ -28,6 +28,7 @@
 #include<queue>
 #include<thread>
 #include<functional>
+#include <atomic>
 
 using namespace display_utils;
 
@@ -51,73 +52,9 @@ class GraphicUrdfModel;
 class GraphicItemPoint;
 class CapturePointManager;
 class RenderModeManager;
-template<class T>
-class MessageQueue
-{
-public:
-  void push(const T& msg)
-  {
-    std::unique_lock<std::mutex> lck(mtx_);
-
-    while (queue_.size() > 3000)
-    {
-      produce_.wait(lck);
-    }
-    queue_.push(msg);
-    cv_.notify_one();
-  }
-  
-  bool poll(T& msg)
-  {
-    std::unique_lock<std::mutex> lck(mtx_);
-
-    if (queue_.size())
-    {
-      msg = queue_.front();
-      queue_.pop();
-      return true;
-    }
-
-    return false;
-  }
-
-  void wait(T& msg)
-  {
-    std::unique_lock<std::mutex> lck(mtx_);
-
-    while(!queue_.size())
-    {
-      cv_.wait(lck);
-    }
-  }
-
-  size_t size()
-  {
-    std::unique_lock<std::mutex> lck(mtx_);
-    return queue_.size();
-  }
-
-public:
-  std::queue<T> queue_;
-  std::mutex  mtx_;
-  std::condition_variable cv_;
-  std::condition_variable produce_;
-};
-
 class MyMessage
 {
 public:
-  MyMessage()
-  {
-    future_obj_ = promise_obj_.get_future();
-  }
-  void wait()
-  {
-    future_obj_.get();
-  }
-  int id_ = -1;
-  std::promise<int> promise_obj_;
-  std::future<int> future_obj_;
   std::function<int()> fun_;
   GraphicItemBase* item_ = nullptr;
 };
@@ -131,7 +68,11 @@ public:
   void initLogConfig();
   void configureViewer();
   void configureShaders();
-  void run();
+  void run(const std::function<void()>& command_pump = {},
+           const std::function<void()>& on_stopping = {});
+  void bindRenderThread() { render_thread_id_ = std::this_thread::get_id(); }
+  bool isRenderThread() const { return render_thread_id_ == std::this_thread::get_id(); }
+  int executeMessage(MyMessage& message);
   void createCoordinate();
   void createDefaultGrid();
   void create3DOperator();
@@ -1278,8 +1219,9 @@ private:
   void* rotate_pointer_ = nullptr;
   void* surface_capture_pointer_ = nullptr;
   //退出相关
-  bool exit_ = false;
-  bool thread_is_end_ = true;
+  std::atomic<bool> exit_{false};
+  std::atomic<bool> thread_is_end_{true};
+  std::thread::id render_thread_id_;
 
   //测量工具
   display_utils::MeasureToolType measure_type_ =
@@ -1321,12 +1263,11 @@ private:
 
   GraphicCreator* graphic_creator_ = nullptr;
 
-  MessageQueue<std::shared_ptr<MyMessage>> g_fun_mq_;//函数调用队列
   //多选
   std::set<int> multi_select_set_;
   bool is_multi_select_mode_ = false;
   //
-  bool is_scene_init_ = false;
+  std::atomic<bool> is_scene_init_{false};
   //点捕捉
   bool is_point_capture_enabled_ = false;
   CapturePointManager* capturePointManager_ = nullptr;
