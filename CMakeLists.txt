@@ -135,3 +135,21 @@ add_executable(${PROJECT_NAME}_demo
 )
 
 target_link_libraries(${PROJECT_NAME}_demo ${PROJECT_NAME})
+
+# CPU-only regression tests do not create a window or an OpenGL context.
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(geometry_baseline_tests
+    tests/geometry_baseline_tests.cpp
+    src/geometryMath/GeometryMath.cpp
+  )
+  target_link_libraries(geometry_baseline_tests PRIVATE glm::glm)
+  add_test(NAME geometry_baseline COMMAND geometry_baseline_tests)
+
+  add_executable(urdf_baseline_tests
+    tests/urdf_baseline_tests.cpp
+    src/urdfParse/UrdfParser.cpp
+  )
+  target_link_libraries(urdf_baseline_tests PRIVATE glm::glm ${TINGY_XML_LIB})
+  add_test(NAME urdf_baseline COMMAND urdf_baseline_tests)
+endif()
