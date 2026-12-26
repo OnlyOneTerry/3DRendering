@@ -16,9 +16,10 @@ PickingTexture::~PickingTexture()
 
 bool PickingTexture::init(unsigned int window_width, unsigned int window_height)
 {
+  release();
+  if (window_width == 0 || window_height == 0) return false;
   screen_width_ = window_width;
   screen_height_ = window_height;
-  glDeleteFramebuffers(1, &fbo_);
   // Create the FBO
   glGenFramebuffers(1, &fbo_);
   glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
@@ -44,11 +45,22 @@ bool PickingTexture::init(unsigned int window_width, unsigned int window_height)
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
   {
     std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    release();
     return false;
   }
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   return true;
+}
+
+void PickingTexture::release()
+{
+  // 由持有有效 OpenGL 上下文的调用方执行。
+  glDeleteFramebuffers(1, &fbo_);
+  glDeleteRenderbuffers(1, &rbo_);
+  glDeleteTextures(1, &picking_texture_);
+  fbo_ = rbo_ = picking_texture_ = 0;
 }
 
 void PickingTexture::enableWriting()

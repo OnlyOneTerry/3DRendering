@@ -36,6 +36,7 @@ public:
   ~PickingTexture();
 
   bool init(unsigned int window_width, unsigned int window_height);
+  void release();
 
   void enableWriting();
 
@@ -47,10 +48,10 @@ public:
       unsigned int width, unsigned int height);
   std::vector<PixelInfo> readPointPixel(unsigned int x_min, unsigned int y_min);
 private:    
-  unsigned int fbo_;
+  unsigned int fbo_ = 0;
 
-  unsigned int rbo_;
-  unsigned int picking_texture_;
+  unsigned int rbo_ = 0;
+  unsigned int picking_texture_ = 0;
   int screen_width_ = 1920;
   int screen_height_ = 1080;
 };

@@ -73,15 +73,14 @@ PainterScene::PainterScene()
 
 PainterScene::~PainterScene()
 {
-  std::map<display_utils::ItemType, Shader*>::iterator iter = shader_map_.begin();
-  for (; iter != shader_map_.end(); iter++)
+  // 多种图元共享同一 Shader，按指针去重后释放，避免重复删除。
+  std::set<Shader*> shaders;
+  for (const auto& entry : shader_map_)
   {
-    if (iter->second)
-    {
-      delete iter->second;
-      iter->second = nullptr;
-    }
+    if (entry.second) shaders.insert(entry.second);
   }
+  for (auto* shader : shaders) delete shader;
+  shader_map_.clear();
 
   clearMeasureTool();
 
@@ -367,6 +366,8 @@ void PainterScene::run()
 
       picking_texture_.init(scr_width_, scr_height_);
       normal_texture_.init(scr_width_, scr_height_);
+      position_texture_.init(scr_width_, scr_height_);
+      picking_triangle_.init(scr_width_, scr_height_);
       painter_viewer_->setViewPortSize(scr_width_, scr_height_);
       painter_viewer_->createFourViewTexture();
       capturePointManager_->updateScreenWidthandHeight(scr_width_, scr_height_);
@@ -1116,6 +1117,11 @@ void PainterScene::exitToClear()
 #ifdef _MSC_VER
   log4cplus::deinitialize();
 #endif
+  picking_texture_.release();
+  normal_texture_.release();
+  position_texture_.release();
+  picking_triangle_.release();
+  if (painter_viewer_) painter_viewer_->releaseFourViewTextures();
   glfwDestroyWindow(window_ptr_);
 }
 void PainterScene::framebuffer_size_callback(GLFWwindow* window, int width, int height)
@@ -2959,9 +2965,11 @@ int PainterScene::setObjectColor(
   //model
   auto model = searchModelById(obj_id);
 
-  if (item)
+  if (model)
   {
-    model->setItemColor(color);
+    // 通过虚函数将颜色和透明度传播到模型子图元。
+    model->setItemColor(glm::vec3(color));
+    model->setTransparency(color.a);
     return RP3D_NO_ERROR;
   }
 
@@ -2971,6 +2979,7 @@ int PainterScene::setObjectColor(
   if (grid)
   {
     grid->setItemColor(color);
+    grid->setTransparency(color.a);
     return RP3D_NO_ERROR;
   }
 
@@ -2998,7 +3007,7 @@ int PainterScene::setObjectColor(int obj_id, float r, float g, float b, float a)
   return setObjectColor(obj_id, color);
 }
 
-int PainterScene::setObjectsColor(int* ids, const float* color, int len)
+int PainterScene::setObjectsColor(const int* ids, const float* color, int len)
 {
   if (!ids || !color || len <= 0)
   {
@@ -3006,17 +3015,20 @@ int PainterScene::setObjectsColor(int* ids, const float* color, int len)
     return RP3D_INTERFACE_DATA_INVALID;
   }
 
-  int index = 0;
-
-  for (int i = 0; i < len * 4;)
+  int result = RP3D_NO_ERROR;
+  for (int i = 0; i < len; ++i)
   {
-    glm::vec4 clr = { color[i], color[i + 1], color[i + 2], color[i + 3] };
-    setObjectColor(ids[index], clr);
-    index++;
-    i += 4;
+    const size_t offset = static_cast<size_t>(i) * 4;
+    glm::vec4 clr = { color[offset], color[offset + 1], color[offset + 2], color[offset + 3] };
+    int status = setObjectColor(ids[i], clr);
+    if (status != RP3D_NO_ERROR)
+    {
+      if (result == RP3D_NO_ERROR) result = status;
+      LOG_RPENGINE_ERROR("setObjectsColor(): object color update failed");
+    }
   }
 
-  return RP3D_NO_ERROR;
+  return result;
 }
 
 int PainterScene::getObjectColor(int obj_id, float* color)
@@ -7091,11 +7103,14 @@ int PainterScene::setObjectColorThread(
 }
 
 
-int PainterScene::setObjectsColorThread(int* obj_ids, float* color, int len)
+int PainterScene::setObjectsColorThread(std::vector<int> obj_ids, std::vector<float> colors)
 {
-  auto fun = [=]()
+  if (obj_ids.empty() || colors.size() / 4 != obj_ids.size() || colors.size() % 4 != 0)
+    return RP3D_INTERFACE_DATA_INVALID;
+  // 队列延迟执行，命令必须持有数据，不能捕获调用方的数组指针。
+  auto fun = [this, ids = std::move(obj_ids), values = std::move(colors)]()
   {
-    return setObjectsColor(obj_ids, color, len);
+    return setObjectsColor(ids.data(), values.data(), static_cast<int>(ids.size()));
   };
   return configureMessage(fun);
 }

@@ -169,4 +169,7 @@ if(BUILD_TESTING)
   add_executable(robotics_dependencies_tests tests/robotics_dependencies_tests.cpp)
   target_link_libraries(robotics_dependencies_tests PRIVATE ${ROBOTICS_LIBRARIES})
   add_test(NAME robotics_dependencies COMMAND robotics_dependencies_tests)
+
+  add_executable(color_batch_tests tests/color_batch_tests.cpp)
+  add_test(NAME color_batch COMMAND color_batch_tests)
 endif()

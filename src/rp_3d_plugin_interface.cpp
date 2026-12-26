@@ -1,6 +1,7 @@
 ﻿#include "rp_3d_plugin_interface.h"
 #include "painterEngine/PainterScene.h"
 #include "common/load_resource.h"
+#include "common/ColorBatch.h"
 #include <thread>
 
 #ifdef _MSC_VER
@@ -1842,21 +1843,9 @@ int rpEngineSetObjectsColor(
   }
 
   LOG_RPENGINE_INFO("CALL::rpEngineSetObjectsColor()");
-  float* color_0 = new float[4 * len];
-  int count = 0;
-
-  for (int i = 0; i < len; i++ )
-  {
-    color_0[count]    = color[i].x;
-    color_0[count + 1] = color[i].y;
-    color_0[count + 2] = color[i].z;
-    color_0[count + 3] = color[i].a;
-    count += 4;
-  }
-
-  int res = g_scene->setObjectsColorThread(obj_id, color_0, len);
-  delete[] color_0;
-  return res;
+  auto batch = copyColorBatch(obj_id, color, len);
+  if (!batch) return RP3D_INTERFACE_DATA_INVALID;
+  return g_scene->setObjectsColorThread(std::move(batch->ids), std::move(batch->colors));
 }
 
 
@@ -1867,6 +1856,7 @@ int rpEngineGetObjectColor(OBJ_ID obj_id, Rp3dVec4f* color)
     LOG_RPENGINE_ERROR("g_scene is null");
     return RP3D_FAILED;
   }
+  if (!color) return RP3D_INTERFACE_DATA_INVALID;
 
   LOG_RPENGINE_INFO("CALL::rpEngineGetObjectColor()");
   float clr[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -1880,7 +1870,8 @@ int rpEngineGetObjectColor(OBJ_ID obj_id, Rp3dVec4f* color)
     color->a = clr[3];
   }
 
-  return RP3D_OBJECT_NOT_FOUND;
+  // 将场景查询结果返回给调用方，成功时返回 RP3D_NO_ERROR。
+  return res;
 }
 
 int rpEngineSetObjectColorRGBA(

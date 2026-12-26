@@ -28,6 +28,7 @@ public:
   void configureFourView();
 
   void createFourViewTexture();
+  void releaseFourViewTextures();
 
   void setViewPortSize(int screen_x, int screen_y);
   void setBaseShaderPath(std::string shader_dir);
@@ -57,7 +58,7 @@ public:
   float  near_ = 0.1f;
   float  far_ = 1000000.0f;
   // 四视图 帧缓冲相关
-  GLuint tex_[4], fbo_[4], rbo_[4];
+  GLuint tex_[4] = {}, fbo_[4] = {}, rbo_[4] = {};
   Shader* four_view_shader_ = nullptr;
   int index_view_ = V_FOUR_;
   GLuint four_view_vbo_ = 0, four_view_vao_ = 0;

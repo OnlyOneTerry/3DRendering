@@ -8,6 +8,7 @@ public :
   ~PickingTriangle() {}
 
   void init(unsigned int windowWidth,unsigned int windowHeight);
+  void release();
 
   void EnableWriting();
   void DisableWriting();

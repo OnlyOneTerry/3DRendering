@@ -61,7 +61,8 @@ public:
 
   void scale(const glm::vec3 axis);
 
-  void setItemColor(const glm::vec3 color);
+  // 通过基类接口改色时同步更新模型的子图元。
+  void setItemColor(const glm::vec3& color) override;
 
   void setItemColor(const glm::vec4& color);
 

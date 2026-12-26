@@ -993,11 +993,10 @@ void GraphicUrdfModel::scale(const glm::vec3 axis)
   driveLinkNodesMove(name_angle_map);
 }
 
-void GraphicUrdfModel::setItemColor(const glm::vec3 color)
+void GraphicUrdfModel::setItemColor(const glm::vec3& color)
 {
   for (int i = 0; i < stl_vec_.size(); i++)
   {
-    stl_vec_[i]->setShaderVec3("color", color);
     stl_vec_[i]->setItemColor(color);
   }
 

@@ -200,10 +200,8 @@ void PainterViewer::configureFourView()
 
 void PainterViewer::createFourViewTexture()
 {
-  for (int i = 0; i < 4; i++)
-  {
-    glDeleteTextures(1, &tex_[i]);
-  }
+  releaseFourViewTextures();
+  if (scr_width_ <= 0 || scr_height_ <= 0) return;
 
   for (int i = 0; i < 4; i++)
   {
@@ -236,6 +234,8 @@ void PainterViewer::createFourViewTexture()
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
     {
       std::cout << "Fbo failed :" << i << std::endl;
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      releaseFourViewTextures();
       return;
     }
 
@@ -244,6 +244,16 @@ void PainterViewer::createFourViewTexture()
     glBindRenderbuffer(GL_RENDERBUFFER, GL_NONE);
     //std::cout << "i :" << i << " Fbo: " << fbo_[i] << " tex :" << tex_[i] << std::endl;
   } 
+}
+
+void PainterViewer::releaseFourViewTextures()
+{
+  // 重建前同时释放颜色纹理、深度缓冲和帧缓冲。
+  glDeleteFramebuffers(4, fbo_);
+  glDeleteRenderbuffers(4, rbo_);
+  glDeleteTextures(4, tex_);
+  for (int i = 0; i < 4; ++i)
+    tex_[i] = fbo_[i] = rbo_[i] = 0;
 }
 
 void PainterViewer::setViewPortSize(int screen_x, int screen_y)

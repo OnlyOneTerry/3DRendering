@@ -311,7 +311,7 @@ public:
   * @param colors 颜色集合对应于每一个对象colors[0],colors[1],colors[2],color[3]对应第一个对象的颜色x,y,z,apha，以此类推
   * @return 0 成功 -1 失败
   */
-  int setObjectsColor(int* ids, const float* colors, int len);
+  int setObjectsColor(const int* ids, const float* colors, int len);
 
   int getObjectColor(int obj_id, float* color);
 
@@ -827,10 +827,7 @@ public:
   * @param color  颜色每个通道值在0-1范围
   * @param return 成功 0 其他失败
   */
-  int setObjectsColorThread(
-    int* obj_ids,
-    float* color,
-    int len);
+  int setObjectsColorThread(std::vector<int> obj_ids, std::vector<float> colors);
 
   /*
   * @brief 物体变换接口
